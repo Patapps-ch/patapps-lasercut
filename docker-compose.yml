@@ -1,0 +1,28 @@
+services:
+  pixiforge:
+    build: .
+    image: pixiforge
+    container_name: pixiforge
+    ports:
+      - "8200:8200"
+    restart: unless-stopped
+    volumes:
+      # Presets custom + jobs persistés.
+      - pixiforge_data:/data
+    environment:
+      # IP/port du graveur Pixi (réseau LAN). À adapter via l'UI ou ici.
+      PIXI_HOST: ${PIXI_HOST:-192.168.4.1}
+      PIXI_PORT: ${PIXI_PORT:-23}
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://localhost:8200/api/health').status==200 else sys.exit(1)"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  pixiforge_data:

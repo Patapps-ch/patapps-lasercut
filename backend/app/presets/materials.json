@@ -1,0 +1,602 @@
+[
+  {
+    "id": "plywood-3mm",
+    "name": "Contreplaqué 3 mm",
+    "category": "Bois",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 40,
+        "speed": 3000,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Gravure nette sur peuplier/bouleau. Monter à 55 % pour un contraste très foncé."
+      },
+      {
+        "kind": "cut",
+        "power": 100,
+        "speed": 250,
+        "passes": 3,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": "3 passes à 100 %. Ajouter une passe si la découpe ne traverse pas."
+      }
+    ],
+    "safety": "Ventiler : fumées de bois. Surveiller en permanence (risque de flamme).",
+    "builtin": true
+  },
+  {
+    "id": "wood-solid",
+    "name": "Bois massif (pin / peuplier)",
+    "category": "Bois",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 45,
+        "speed": 3000,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Les bois résineux marquent de façon irrégulière (nœuds). Tester sur une chute."
+      },
+      {
+        "kind": "cut",
+        "power": 100,
+        "speed": 200,
+        "passes": 4,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": "Bois dense = plus de passes."
+      }
+    ],
+    "safety": "Ventiler. Surveiller : risque de flamme sur bois sec/résineux.",
+    "builtin": true
+  },
+  {
+    "id": "bamboo",
+    "name": "Bambou",
+    "category": "Bois",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 50,
+        "speed": 3000,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Surface dure : contraste élevé, beau rendu."
+      },
+      {
+        "kind": "cut",
+        "power": 100,
+        "speed": 220,
+        "passes": 3,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": ""
+      }
+    ],
+    "safety": "Ventiler. Surveiller la découpe.",
+    "builtin": true
+  },
+  {
+    "id": "mdf-3mm",
+    "name": "MDF 3 mm",
+    "category": "Bois",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 45,
+        "speed": 3000,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Bords de gravure qui foncent (colle)."
+      },
+      {
+        "kind": "cut",
+        "power": 100,
+        "speed": 180,
+        "passes": 4,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": "Air assist recommandé."
+      }
+    ],
+    "safety": "Fumées de colle/formaldéhyde : très bonne ventilation obligatoire.",
+    "builtin": true
+  },
+  {
+    "id": "cork",
+    "name": "Liège",
+    "category": "Bois",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 35,
+        "speed": 3000,
+        "passes": 1,
+        "line_interval_mm": 0.12,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Marque facilement, baisser à 25 % si trop creusé."
+      },
+      {
+        "kind": "cut",
+        "power": 80,
+        "speed": 1000,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": ""
+      }
+    ],
+    "safety": "Surveiller : le liège peut s'enflammer.",
+    "builtin": true
+  },
+  {
+    "id": "leather-genuine",
+    "name": "Cuir véritable",
+    "category": "Cuir",
+    "thickness_mm": 2.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 35,
+        "speed": 3000,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Baisser à 25 % sur cuir fin pour éviter de trop roussir."
+      },
+      {
+        "kind": "cut",
+        "power": 90,
+        "speed": 400,
+        "passes": 2,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": ""
+      }
+    ],
+    "safety": "Odeur forte, bien ventiler. Ne jamais graver du cuir traité au chrome inconnu.",
+    "builtin": true
+  },
+  {
+    "id": "leather-synth",
+    "name": "Cuir synthétique (PU)",
+    "category": "Cuir",
+    "thickness_mm": 1.5,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 30,
+        "speed": 3500,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": ""
+      },
+      {
+        "kind": "cut",
+        "power": 80,
+        "speed": 600,
+        "passes": 2,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": ""
+      }
+    ],
+    "safety": "VÉRIFIER que ce n'est PAS du PVC/vinyle (dégage du chlore toxique et corrosif). En cas de doute, ne pas graver.",
+    "builtin": true
+  },
+  {
+    "id": "cardboard",
+    "name": "Carton ondulé 3 mm",
+    "category": "Papier",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 45,
+        "speed": 3000,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Gravure brune bien visible. Baisser à 30 % pour un marquage plus léger."
+      },
+      {
+        "kind": "cut",
+        "power": 70,
+        "speed": 1000,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": "Air assist fortement conseillé (risque de flamme)."
+      }
+    ],
+    "safety": "TRÈS inflammable : ne jamais laisser sans surveillance.",
+    "builtin": true
+  },
+  {
+    "id": "cardstock",
+    "name": "Carton fin / Bristol",
+    "category": "Papier",
+    "thickness_mm": 0.5,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 35,
+        "speed": 3500,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Marquage visible sans transpercer le carton fin."
+      },
+      {
+        "kind": "cut",
+        "power": 50,
+        "speed": 1500,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": false,
+        "notes": ""
+      }
+    ],
+    "safety": "Inflammable : surveiller.",
+    "builtin": true
+  },
+  {
+    "id": "kraft-paper",
+    "name": "Papier kraft",
+    "category": "Papier",
+    "thickness_mm": 0.2,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 25,
+        "speed": 4500,
+        "passes": 1,
+        "line_interval_mm": 0.12,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Papier fin : puissance modérée, sinon ça transperce/brûle."
+      },
+      {
+        "kind": "cut",
+        "power": 35,
+        "speed": 2500,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": false,
+        "notes": ""
+      }
+    ],
+    "safety": "Inflammable : surveiller.",
+    "builtin": true
+  },
+  {
+    "id": "acrylic-black-3mm",
+    "name": "Acrylique noir 3 mm",
+    "category": "Acrylique",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 50,
+        "speed": 2500,
+        "passes": 1,
+        "line_interval_mm": 0.08,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Gravure mate sur acrylique foncé."
+      },
+      {
+        "kind": "cut",
+        "power": 100,
+        "speed": 200,
+        "passes": 3,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": "Air assist pour des bords nets."
+      }
+    ],
+    "safety": "Utiliser de l'acrylique COULÉ (cast), pas extrudé. Fumées à ventiler.",
+    "builtin": true
+  },
+  {
+    "id": "acrylic-clear",
+    "name": "Acrylique transparent",
+    "category": "Acrylique",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 70,
+        "speed": 2000,
+        "passes": 1,
+        "line_interval_mm": 0.08,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Graver UNIQUEMENT une face peinte/masquée (le faisceau traverse le transparent). Déco éclairée par la tranche : masquer la face ARRIÈRE au scotch de peinture noirci au marqueur, la tourner vers le laser et cocher « 🪞 Miroir ». Calibrer d'abord avec la grille de test."
+      }
+    ],
+    "safety": "NON COUPABLE au laser diode : la lumière bleue traverse l'acrylique transparent. Gravure de surface seulement.",
+    "builtin": true
+  },
+  {
+    "id": "anodized-alu",
+    "name": "Aluminium anodisé",
+    "category": "Métal",
+    "thickness_mm": null,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 90,
+        "speed": 1200,
+        "passes": 1,
+        "line_interval_mm": 0.08,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Marquage par blanchiment de la couche anodisée. Puissance élevée + vitesse lente pour un contraste net."
+      }
+    ],
+    "safety": "Marquage de surface seulement : un diode ne coupe PAS le métal.",
+    "builtin": true
+  },
+  {
+    "id": "stainless-marking-spray",
+    "name": "Acier inox (spray de marquage)",
+    "category": "Métal",
+    "thickness_mm": null,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 100,
+        "speed": 300,
+        "passes": 1,
+        "line_interval_mm": 0.08,
+        "laser_mode": "M3",
+        "air_assist": false,
+        "notes": "Appliquer un spray type Cermark/Thermark, graver, puis nettoyer."
+      }
+    ],
+    "safety": "Nécessite un spray de marquage. Marquage seulement, pas de découpe.",
+    "builtin": true
+  },
+  {
+    "id": "stainless-anneal",
+    "name": "Acier inox (oxydation directe)",
+    "category": "Métal",
+    "thickness_mm": null,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 100,
+        "speed": 200,
+        "passes": 4,
+        "line_interval_mm": 0.06,
+        "laser_mode": "M3",
+        "air_assist": false,
+        "notes": "Marquage par oxydation sans spray. Résultat variable, multipasses lentes."
+      }
+    ],
+    "safety": "Marquage seulement. Résultat dépend de l'alliage.",
+    "builtin": true
+  },
+  {
+    "id": "slate",
+    "name": "Ardoise",
+    "category": "Pierre",
+    "thickness_mm": null,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 90,
+        "speed": 1200,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Excellent contraste blanc sur ardoise foncée."
+      }
+    ],
+    "safety": "Gravure de surface. Lunettes obligatoires (réflexions sur surface minérale).",
+    "builtin": true
+  },
+  {
+    "id": "ceramic-tile",
+    "name": "Carrelage émaillé",
+    "category": "Pierre",
+    "thickness_mm": null,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 100,
+        "speed": 800,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Résultat très variable selon l'émail. Un revêtement noir améliore le marquage."
+      }
+    ],
+    "safety": "Gravure de surface. Réflexions possibles : lunettes obligatoires.",
+    "builtin": true
+  },
+  {
+    "id": "stone-pebble",
+    "name": "Galet / pierre claire",
+    "category": "Pierre",
+    "thickness_mm": null,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 95,
+        "speed": 1000,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Surface claire = meilleur contraste."
+      }
+    ],
+    "safety": "Gravure de surface. Réflexions possibles : lunettes obligatoires.",
+    "builtin": true
+  },
+  {
+    "id": "glass",
+    "name": "Verre",
+    "category": "Autre",
+    "thickness_mm": null,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 65,
+        "speed": 1200,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Appliquer une couche (peinture noire mate ou papier humide) pour un effet dépoli régulier."
+      }
+    ],
+    "safety": "Le verre nu marque mal et peut éclater. Toujours revêtir la surface. Lunettes obligatoires (réflexions).",
+    "builtin": true
+  },
+  {
+    "id": "felt",
+    "name": "Feutre",
+    "category": "Textile",
+    "thickness_mm": 2.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 30,
+        "speed": 3500,
+        "passes": 1,
+        "line_interval_mm": 0.12,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": ""
+      },
+      {
+        "kind": "cut",
+        "power": 80,
+        "speed": 700,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M3",
+        "air_assist": true,
+        "notes": ""
+      }
+    ],
+    "safety": "Vérifier la composition (le feutre synthétique fond/dégage des fumées). Surveiller.",
+    "builtin": true
+  },
+  {
+    "id": "denim-cotton",
+    "name": "Jean / coton (effet délavé)",
+    "category": "Textile",
+    "thickness_mm": null,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 40,
+        "speed": 3000,
+        "passes": 1,
+        "line_interval_mm": 0.12,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Gravure de surface pour un effet usé/délavé."
+      }
+    ],
+    "safety": "Gravure de surface uniquement. Bien tendre le tissu.",
+    "builtin": true
+  },
+  {
+    "id": "led-edgelit-clear",
+    "name": "Plaque LED : acrylique transparent (face arrière masquée)",
+    "category": "Lumière (LED)",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 70,
+        "speed": 1500,
+        "passes": 1,
+        "line_interval_mm": 0.08,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Masque la face ARRIÈRE au scotch de peinture noirci au marqueur, tourne-la vers le laser, active le Miroir. Les zones gravées s'illuminent par la tranche. Valeurs de DÉPART : calibre-les avec la grille de test (Outils) sur une chute masquée de la même façon."
+      }
+    ],
+    "safety": "Le laser diode ne découpe PAS l'acrylique transparent : utilise une plaque déjà à la bonne taille pour ton socle. Ventile (fumées).",
+    "builtin": true
+  },
+  {
+    "id": "led-lithophane-opal",
+    "name": "Lithophane LED : acrylique blanc opalin",
+    "category": "Lumière (LED)",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 80,
+        "speed": 1200,
+        "passes": 1,
+        "line_interval_mm": 0.1,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Mode Lithophane : les zones claires de la photo sont creusées (matière plus fine, plus lumineuse une fois rétroéclairée). 6 à 8 couches. Valeurs de DÉPART : calibre-les avec la grille de test (Outils) sur une chute masquée de la même façon."
+      }
+    ],
+    "safety": "Gravure longue (plusieurs passes) : reste près de la machine. Ventile.",
+    "builtin": true
+  },
+  {
+    "id": "led-backpainted",
+    "name": "Verre ou acrylique peint au dos (retrait de peinture)",
+    "category": "Lumière (LED)",
+    "thickness_mm": 3.0,
+    "ops": [
+      {
+        "kind": "engrave",
+        "power": 35,
+        "speed": 2500,
+        "passes": 1,
+        "line_interval_mm": 0.08,
+        "laser_mode": "M4",
+        "air_assist": false,
+        "notes": "Peins une face (bombe opaque, 2 couches), tourne-la vers le laser et active le Miroir : le laser retire la peinture, la lumière passe à travers le motif. Valeurs de DÉPART : calibre-les avec la grille de test (Outils) sur une chute masquée de la même façon."
+      }
+    ],
+    "safety": "Verre : ne grave que la peinture, jamais le verre nu. Ventile (fumées de peinture).",
+    "builtin": true
+  }
+]

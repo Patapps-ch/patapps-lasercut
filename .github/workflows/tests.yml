@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installation
+        run: python -m pip install ./backend pytest pytest-asyncio httpx ruff
+      - name: Ruff
+        run: python -m ruff check backend/app backend/tests
+      - name: Pytest
+        working-directory: backend
+        run: python -m pytest -q -p no:cacheprovider
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Installation
+        working-directory: frontend
+        run: npm ci
+      - name: Vitest
+        working-directory: frontend
+        run: npx vitest run
+      - name: Build (tsc + vite)
+        working-directory: frontend
+        run: npm run build

@@ -1,0 +1,32 @@
+# Dépendances et artefacts de build
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+
+# Environnements Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Données runtime (volume)
+/data/
+
+# Divers OS / éditeurs
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+
+# Construction de l'application de bureau
+build/
+out/
+*.spec.bak
+

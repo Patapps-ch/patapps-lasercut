@@ -1,0 +1,16 @@
+# Artefacts de build et caches : exclus du contexte Docker.
+node_modules
+frontend/node_modules
+dist
+frontend/dist
+.venv
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.git
+.gitignore
+/data
+*.md
+!README.md
