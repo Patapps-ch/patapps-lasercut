@@ -81,6 +81,8 @@ class GrblController:
         # Accélération X de la machine (mm/s²), lue depuis $120 au connect.
         # Défaut = valeur typique du Pixi ; alimente l'auto-overscan et l'ETA.
         self.accel_mm_s2: float = 300.0
+        # Courses max ($130/$131) lues à la connexion ; None tant que non lues.
+        self.max_travel_mm: tuple[float, float] | None = None
         self.accel_from_machine: bool = False  # True une fois $120 lu sur la machine
 
         # Dernier WCO (work coordinate offset) connu. grblHAL ne le renvoie PAS à
@@ -298,6 +300,23 @@ class GrblController:
                         "Réglez $32=1 sur la machine pour une gravure correcte."
                     ),
                 })
+
+        # Courses max X/Y ($130/$131, mm) : taille réelle de la zone atteignable.
+        travel: list[float] = []
+        for key in ("130", "131"):
+            try:
+                travel.append(float(self._settings.get(key, "")))
+            except ValueError:
+                break
+        if len(travel) == 2 and travel[0] > 0 and travel[1] > 0:
+            self.max_travel_mm = (travel[0], travel[1])
+            self._emit({"type": "machine_settings", "max_travel_mm": list(self.max_travel_mm)})
+            self._emit({
+                "type": "notice",
+                "message": (
+                    f"Courses machine ($130/$131) : X {travel[0]:.0f} mm, Y {travel[1]:.0f} mm."
+                ),
+            })
 
         # Accélération X ($120, mm/s²) : alimente l'auto-overscan (d=v²/2a) et
         # l'ETA. On mémorise la vraie valeur machine et on l'expose au client.
@@ -1006,6 +1025,27 @@ class GrblController:
         })
         self._emit_state()
         self._emit_job()
+
+    async def park(self, x: float, y: float, feed: int = 3000) -> bool:
+        """Gare la tête en (x, y) (coordonnées de travail) avant une photo caméra.
+
+        Ne fait rien (renvoie False) si la machine n'est pas connectée, pas
+        référencée ($H), occupée ou en job : on ne déplace jamais une tête dont
+        la position est inconnue.
+        """
+        if (
+            self.status.state != MachineState.idle
+            or not self.status.homed
+            or self.progress.running
+            or self.busy()
+        ):
+            return False
+        await self.send_line("G90")
+        await self.send_line(f"G1 X{x:.3f} Y{y:.3f} F{int(feed)}")
+        await self._drain_inflight(timeout=30.0)
+        await asyncio.sleep(0.3)
+        await self._wait_idle(timeout=30.0)
+        return self.status.state == MachineState.idle
 
     async def frame(
         self, bbox: tuple[float, float, float, float], power: int, feed: int

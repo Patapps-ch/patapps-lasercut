@@ -7,8 +7,10 @@
 //     fond de l'aperçu à l'échelle exacte (pour placer le dessin sur la matière).
 import { useEffect, useRef, useState } from "react";
 import {
+  autoCalibrateCamera,
   discoverDevices,
   fetchCameraPhoto,
+  fetchCameraPhotoEx,
   getCameraConfig,
   getCameraCrosses,
   prepareCameraCrosses,
@@ -30,6 +32,7 @@ export interface CameraPanelProps {
 }
 
 const CORNER_NAMES = ["bas-gauche", "bas-droite", "haut-droite", "haut-gauche"];
+const SIZE_NAMES = ["plus petite", "2e plus petite", "2e plus grande", "plus grande"];
 
 export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onClearPhoto }: CameraPanelProps) {
   const [cfg, setCfg] = useState<CameraConfig | null>(null);
@@ -42,6 +45,8 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
   const [raw, setRaw] = useState<{ url: string; w: number; h: number } | null>(null);
   const [clicks, setClicks] = useState<[number, number][]>([]);
   const imgRef = useRef<HTMLImageElement>(null);
+  // Garer la tête au coin haut-droit avant la photo (mémorisé dans le navigateur).
+  const [park, setPark] = useState(() => localStorage.getItem("lasercut.cam.park") !== "0");
 
   useEffect(() => {
     getCameraConfig().then(setCfg).catch(() => setError("Réglages caméra illisibles"));
@@ -124,8 +129,28 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
   };
 
   const takeBed = () =>
-    run("Photo du plateau…", async () => {
-      onPhoto(await fetchCameraPhoto("bed"));
+    run(park && connected ? "Tête garée en haut à droite, photo…" : "Photo du plateau…", async () => {
+      const res = await fetchCameraPhotoEx("bed", park && connected);
+      onPhoto(res.dataUrl);
+      if (res.park === "skipped") {
+        setInfo("Tête non déplacée : fais le référencement (Home) d'abord. Photo prise quand même.");
+      }
+    });
+
+  const autoCalib = () =>
+    run("Recherche des croix sur la photo…", async () => {
+      try {
+        const saved = await autoCalibrateCamera();
+        setCfg(saved);
+        setRaw(null);
+        setInfo("4 croix trouvées : calibration enregistrée. La photo se calera toute seule sur la grille.");
+      } catch {
+        setInfo(null);
+        throw new Error(
+          "Croix non trouvées sur la photo. Vérifie la lumière et que le carton couvre le plateau, " +
+            "puis réessaie ou utilise « Cliquer les croix à la main ».",
+        );
+      }
     });
 
   const btn =
@@ -183,12 +208,23 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
       >
         📷 Photo du plateau
       </button>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={park}
+          onChange={(e) => {
+            setPark(e.target.checked);
+            localStorage.setItem("lasercut.cam.park", e.target.checked ? "1" : "0");
+          }}
+        />
+        Garer la tête en haut à droite avant la photo
+      </label>
       {hasPhoto && (
         <button type="button" onClick={onClearPhoto} className={`${btn} border-slate-600 hover:bg-slate-700`}>
           Retirer la photo de l'aperçu
         </button>
       )}
-      <p className="text-slate-500">Éloigne la tête du laser de la matière avant la photo.</p>
+      {!park && <p className="text-slate-500">Éloigne la tête du laser de la matière avant la photo.</p>}
 
       {/* Calibration */}
       <details className="rounded border border-slate-700 p-2" open={!calibrated}>
@@ -197,7 +233,8 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
         </summary>
         <ol className="mt-2 flex list-decimal flex-col gap-2 pl-4">
           <li>
-            Pose un carton ou un papier sur tout le plateau, puis grave 4 petites croix (20 %).
+            Pose un carton ou un papier clair sur tout le plateau, puis grave 4 croix de tailles
+            différentes (20 %).
             <button
               type="button"
               onClick={engraveCrosses}
@@ -209,23 +246,30 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
             </button>
           </li>
           <li>
-            Sans bouger le carton ni le téléphone, prends la photo brute.
+            Sans bouger le carton ni le téléphone, laisse le logiciel trouver les croix.
+            <button
+              type="button"
+              onClick={autoCalib}
+              disabled={!!busy || !cfg.url}
+              className={`${btn} mt-1 border-emerald-600 text-emerald-200 hover:bg-emerald-900/30`}
+            >
+              🎯 Trouver les croix automatiquement
+            </button>
             <button
               type="button"
               onClick={takeRaw}
               disabled={!!busy || !cfg.url}
-              className={`${btn} mt-1 border-sky-600 text-sky-200 hover:bg-sky-900/30`}
+              className={`${btn} mt-1 border-slate-600 text-slate-300 hover:bg-slate-700`}
             >
-              Prendre la photo brute
+              Cliquer les croix à la main (si besoin)
             </button>
           </li>
-          <li>Clique le centre de chaque croix dans l'ordre demandé.</li>
         </ol>
         {raw && (
           <div className="mt-2">
             <p className="mb-1 font-semibold text-amber-200">
               {clicks.length < 4
-                ? `Clique la croix ${clicks.length + 1}/4 : X=${crosses[clicks.length]?.[0] ?? "?"} Y=${crosses[clicks.length]?.[1] ?? "?"} mm (coin ${CORNER_NAMES[clicks.length]} de la machine)`
+                ? `Clique la croix ${clicks.length + 1}/4 (la ${SIZE_NAMES[clicks.length]}) : X=${crosses[clicks.length]?.[0] ?? "?"} Y=${crosses[clicks.length]?.[1] ?? "?"} mm, coin ${CORNER_NAMES[clicks.length]} de la machine`
                 : "Calibration terminée"}
             </p>
             <div className="relative">

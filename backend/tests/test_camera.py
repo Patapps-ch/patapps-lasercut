@@ -206,3 +206,95 @@ async def test_discover_camera_only_never_probes_laser(grbl_sim, fake_phone):
         hosts=["127.0.0.1"], laser_port=laser_port, camera_port=cam_port, lasers_wanted=False
     )
     assert found["lasers"] == [] and len(found["cameras"]) == 1
+
+
+# --------------------------------------------------------------------------- #
+# Détection automatique des croix                                              #
+# --------------------------------------------------------------------------- #
+def _engraved_photo(rotate_quarter: int = 0):
+    """Carton vu de dessus avec les 4 croix gravées, puis vu en perspective.
+
+    Renvoie (jpeg, centres attendus en px de la photo, dans l'ordre des croix).
+    """
+    ppm = 4.0
+    n = int(BED * ppm)
+    top = Image.new("L", (n, n), 205)
+    d = ImageDraw.Draw(top)
+    for (x, y), arm in zip(camera.cross_positions(BED), camera.CROSS_ARMS_MM, strict=True):
+        px, py, a = x * ppm, (BED - y) * ppm, arm * ppm
+        d.line([(px - a, py), (px + a, py)], fill=70, width=2)
+        d.line([(px, py - a), (px, py + a)], fill=70, width=2)
+    d.rectangle([150, 180, 260, 200], fill=60)  # tache sombre (pas une croix)
+    d.ellipse([60, 200, 90, 230], outline=80, width=2)  # cercle (pas une croix)
+    top = top.rotate(90 * rotate_quarter, expand=True)
+    # Perspective douce : on place le carton dans une photo 1000x750.
+    W, H = 1000, 750
+    dst = [(180.0, 90.0), (820.0, 110.0), (800.0, 690.0), (200.0, 660.0)]  # coins TL, TR, BR, BL
+    src = [(0.0, 0.0), (float(n), 0.0), (float(n), float(n)), (0.0, float(n))]
+    hm = camera.homography(dst, src)  # photo -> carton (pour PIL)
+    photo = Image.new("L", (W, H), 40)
+    warped = top.transform((W, H), Image.Transform.PERSPECTIVE, (hm / hm[2, 2]).flatten()[:8].tolist(), Image.Resampling.BILINEAR, fillcolor=40)
+    photo.paste(warped)
+    fwd = camera.homography(src, dst)  # carton -> photo
+
+    def to_photo(x_mm, y_mm):
+        px, py = x_mm * ppm, (BED - y_mm) * ppm
+        for _ in range(rotate_quarter % 4):  # rotation PIL de 90° anti-horaire, expand
+            px, py = py, n - px
+        v = fwd @ np.array([px, py, 1.0])
+        return v[0] / v[2], v[1] / v[2]
+
+    expected = [to_photo(x, y) for x, y in camera.cross_positions(BED)]
+    buf = io.BytesIO()
+    photo.convert("RGB").save(buf, "JPEG", quality=92)
+    return buf.getvalue(), expected
+
+
+@pytest.mark.parametrize("quarter", [0, 1, 2])
+def test_detect_crosses_finds_all_four_in_order(quarter):
+    data, expected = _engraved_photo(quarter)
+    pts, size = camera.detect_crosses(data)
+    assert size == (1000, 750)
+    for (x, y), (ex, ey) in zip(pts, expected, strict=True):
+        assert abs(x - ex) < 4 and abs(y - ey) < 4
+
+
+def test_detect_crosses_fails_cleanly_on_empty_photo():
+    buf = io.BytesIO()
+    Image.new("RGB", (800, 600), (200, 200, 200)).save(buf, "JPEG")
+    with pytest.raises(ValueError, match="à la main"):
+        camera.detect_crosses(buf.getvalue())
+
+
+def test_autocalib_then_rectify_aligns_bed():
+    data, _ = _engraved_photo(1)
+    pts, size = camera.detect_crosses(data)
+    cfg = camera.CameraConfig(url="http://x/shot.jpg", image_points=pts, image_size=size)
+    out = Image.open(io.BytesIO(camera.rectify(data, cfg, BED))).convert("L")
+    # La croix n°4 (haut-gauche, X=10 Y=90) tombe bien à sa place sur la photo redressée.
+    px, py = int(10 * camera.PX_PER_MM), int((BED - 90) * camera.PX_PER_MM)
+    assert out.getpixel((px, py)) < 140
+
+
+# --------------------------------------------------------------------------- #
+# Garage de la tête (simulateur uniquement)                                    #
+# --------------------------------------------------------------------------- #
+async def test_park_requires_homing_then_moves(grbl_sim):
+    import asyncio
+
+    from app.grbl.controller import GrblController
+    from app.models import ConnectionConfig, TransportType
+
+    host, port = grbl_sim
+    ctrl = GrblController()
+    await asyncio.wait_for(ctrl.connect(ConnectionConfig(transport=TransportType.tcp, host=host, port=port)), 10)
+    try:
+        assert ctrl.max_travel_mm == (100.0, 100.0)  # $130/$131 lus
+        assert await ctrl.park(100, 100) is False  # pas référencée : on ne bouge pas
+        assert await asyncio.wait_for(ctrl.home(), 30)
+        assert await asyncio.wait_for(ctrl.park(100, 100), 30) is True
+        await asyncio.sleep(0.5)
+        assert ctrl.status.wpos[0] == pytest.approx(100, abs=0.5)
+        assert ctrl.status.wpos[1] == pytest.approx(100, abs=0.5)
+    finally:
+        await asyncio.wait_for(ctrl.disconnect(), 10)

@@ -390,8 +390,17 @@ export function prepareCameraCrosses(power: number, speed: number): Promise<Test
 }
 
 /** Récupère une photo (brute ou redressée) en data URL. Lève une Error FR si la caméra ne répond pas. */
-export async function fetchCameraPhoto(kind: "raw" | "bed"): Promise<string> {
-  const res = await fetch(`${API_BASE}/camera/${kind}?t=${Date.now()}`);
+export async function fetchCameraPhoto(kind: "raw" | "bed", park = false): Promise<string> {
+  const { dataUrl } = await fetchCameraPhotoEx(kind, park);
+  return dataUrl;
+}
+
+/** Comme fetchCameraPhoto, avec le résultat du garage de tête (done / skipped / off). */
+export async function fetchCameraPhotoEx(
+  kind: "raw" | "bed",
+  park = false,
+): Promise<{ dataUrl: string; park: string }> {
+  const res = await fetch(`${API_BASE}/camera/${kind}?park=${park}&t=${Date.now()}`);
   if (!res.ok) {
     let msg = `Caméra : erreur ${res.status}`;
     try {
@@ -403,10 +412,16 @@ export async function fetchCameraPhoto(kind: "raw" | "bed"): Promise<string> {
     throw new Error(msg);
   }
   const blob = await res.blob();
-  return await new Promise<string>((resolve, reject) => {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result));
     r.onerror = () => reject(new Error("Photo illisible"));
     r.readAsDataURL(blob);
   });
+  return { dataUrl, park: res.headers.get("X-Park") ?? "off" };
+}
+
+/** POST /api/camera/autocalib → photo + détection automatique des 4 croix. */
+export function autoCalibrateCamera(): Promise<CameraConfig> {
+  return request<CameraConfig>("/camera/autocalib", { method: "POST" });
 }

@@ -868,7 +868,11 @@ def create_router() -> APIRouter:
     @router.get("/camera/crosses")
     async def camera_crosses() -> dict:
         """Positions (mm) des 4 croix de calibration, dans l'ordre des clics."""
-        return {"points": camera.cross_positions(BED_SIZE_MM), "bed_mm": BED_SIZE_MM}
+        return {
+            "points": camera.cross_positions(BED_SIZE_MM),
+            "arms_mm": list(camera.CROSS_ARMS_MM),
+            "bed_mm": BED_SIZE_MM,
+        }
 
     @router.get("/camera/raw")
     async def camera_raw(request: Request) -> Response:
@@ -880,17 +884,44 @@ def create_router() -> APIRouter:
         return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @router.get("/camera/bed")
-    async def camera_bed(request: Request) -> Response:
-        """Photo redressée : vue de dessus du plateau, BED_SIZE_MM x BED_SIZE_MM."""
+    async def camera_bed(request: Request, park: bool = False) -> Response:
+        """Photo redressée : vue de dessus du plateau, BED_SIZE_MM x BED_SIZE_MM.
+
+        ``park=true`` : si la machine est connectée, référencée et au repos, la
+        tête est d'abord garée au coin haut-droit pour dégager la matière.
+        L'en-tête ``X-Park`` dit ce qui s'est passé (done / skipped).
+        """
         cfg = _cam_cfg(request)
         if not cfg.image_points:
             raise HTTPException(status_code=409, detail="Caméra non calibrée")
+        parked = "off"
+        if park:
+            ok = await request.app.state.controller.park(BED_SIZE_MM, BED_SIZE_MM)
+            parked = "done" if ok else "skipped"
         try:
             data = await camera.capture(cfg)
             out = camera.rectify(data, cfg, BED_SIZE_MM)
         except ValueError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
-        return Response(content=out, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+        return Response(
+            content=out,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "no-store", "X-Park": parked},
+        )
+
+    @router.post("/camera/autocalib", response_model=camera.CameraConfig)
+    async def camera_autocalib(request: Request) -> camera.CameraConfig:
+        """Prend la photo brute, trouve les 4 croix gravées et enregistre la calibration."""
+        cfg = _cam_cfg(request)
+        try:
+            data = await camera.capture(cfg)
+            pts, size = camera.detect_crosses(data)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        new = cfg.model_copy(update={"image_points": pts, "image_size": size})
+        request.app.state.camera_config = new
+        camera.save_camera(getattr(request.app.state, "data_dir", None), new)
+        return new
 
     @router.post("/job/camcross", response_model=TestFocusPrepared)
     async def job_camcross(spec: CalibCrossSpec, request: Request) -> TestFocusPrepared:
@@ -898,7 +929,8 @@ def create_router() -> APIRouter:
         lines = camera.build_calib_crosses(BED_SIZE_MM, power=spec.power, speed=spec.speed, s_max=spec.s_max)
         gcode_id = uuid4().hex
         request.app.state.gcode_store[gcode_id] = lines
-        lo, hi = BED_SIZE_MM * 0.1 - 4, BED_SIZE_MM * 0.9 + 4
+        arm = max(camera.CROSS_ARMS_MM)
+        lo, hi = BED_SIZE_MM * 0.1 - arm, BED_SIZE_MM * 0.9 + arm
         return TestFocusPrepared(
             gcode_id=gcode_id,
             line_count=len(lines),
