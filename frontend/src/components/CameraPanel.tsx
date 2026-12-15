@@ -9,8 +9,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   autoCalibrateCamera,
   discoverDevices,
-  fetchCameraPhoto,
   fetchCameraPhotoEx,
+  gridCalibrateCamera,
+  setCameraOffset,
   getCameraConfig,
   getCameraCrosses,
   prepareCameraCrosses,
@@ -29,12 +30,30 @@ export interface CameraPanelProps {
   /** Vrai si une photo caméra est actuellement en fond d'aperçu. */
   hasPhoto: boolean;
   onClearPhoto: () => void;
+  /** Lance le cadrage à faible puissance du rectangle test X 20->80, Y 20->40. */
+  onFrameTest: () => Promise<void>;
+  /** Vrai si la machine a fait son référencement ($H). */
+  homed: boolean;
 }
 
 const CORNER_NAMES = ["bas-gauche", "bas-droite", "haut-droite", "haut-gauche"];
+const GRID_PROMPTS = [
+  "X=0, Y=0 (les deux règles du tapis à zéro)",
+  "X=50, Y=0",
+  "X=0, Y=50",
+];
 const SIZE_NAMES = ["plus petite", "2e plus petite", "2e plus grande", "plus grande"];
 
-export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onClearPhoto }: CameraPanelProps) {
+export function CameraPanel({
+  connected,
+  running,
+  onRun,
+  onPhoto,
+  hasPhoto,
+  onClearPhoto,
+  onFrameTest,
+  homed,
+}: CameraPanelProps) {
   const [cfg, setCfg] = useState<CameraConfig | null>(null);
   const [crosses, setCrosses] = useState<[number, number][]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -42,7 +61,10 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
   const [info, setInfo] = useState<string | null>(null);
   const [found, setFound] = useState<DiscoveredCamera[] | null>(null);
   // Calibration en cours : photo brute + points cliqués (px de la photo).
-  const [raw, setRaw] = useState<{ url: string; w: number; h: number } | null>(null);
+  const [raw, setRaw] = useState<{ url: string; w: number; h: number; mode: "crosses" | "grid" } | null>(null);
+  // Test de cadrage (calibration par la grille) : où la trace commence sur la règle du tapis.
+  const [traceX, setTraceX] = useState("20");
+  const [traceY, setTraceY] = useState("20");
   const [clicks, setClicks] = useState<[number, number][]>([]);
   const imgRef = useRef<HTMLImageElement>(null);
   // Garer la tête au coin haut-droit avant la photo (mémorisé dans le navigateur).
@@ -100,27 +122,41 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
       onRun(p.gcode_id);
     });
 
-  const takeRaw = () =>
-    run("Photo…", async () => {
-      const url = await fetchCameraPhoto("raw");
+  // Photo brute pour cliquer : 4 croix (mode "crosses") ou 3 croisements de la grille (mode "grid").
+  const takeRaw = (mode: "crosses" | "grid") =>
+    run(connected ? "Tête garée en haut au centre, photo…" : "Photo…", async () => {
+      const { dataUrl: url } = await fetchCameraPhotoEx("raw", connected);
       const dims = await new Promise<{ w: number; h: number }>((resolve, reject) => {
         const img = new Image();
         img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
         img.onerror = () => reject(new Error("Photo illisible"));
         img.src = url;
       });
-      setRaw({ url, ...dims });
+      setRaw({ url, ...dims, mode });
       setClicks([]);
     });
 
+  const needed = raw?.mode === "grid" ? 3 : 4;
   const onRawClick = (e: React.MouseEvent<HTMLImageElement>) => {
-    if (!raw || clicks.length >= 4) return;
+    if (!raw || clicks.length >= needed) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * raw.w;
     const y = ((e.clientY - rect.top) / rect.height) * raw.h;
     const next = [...clicks, [Math.round(x * 10) / 10, Math.round(y * 10) / 10] as [number, number]];
     setClicks(next);
-    if (next.length === 4) {
+    if (raw.mode === "grid" && next.length === 3) {
+      void run("Recherche de la grille…", async () => {
+        const r = await gridCalibrateCamera(next);
+        setCfg(r.config);
+        setRaw(null);
+        setInfo(
+          `Calibrée sur ${r.intersections} croisements de la grille (écart moyen ${r.error_px} px). ` +
+            "Fais le test de cadrage ci-dessous pour vérifier le 0.",
+        );
+      }).then(() => setClicks((c) => (c.length === 3 ? [] : c)));
+      return;
+    }
+    if (raw.mode === "crosses" && next.length === 4) {
       void save(
         { ...cfg, image_points: next, image_size: [raw.w, raw.h] },
         "Calibration enregistrée. « Photo du plateau » est prêt.",
@@ -149,7 +185,7 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
   const autoCalib = () =>
     run("Recherche des croix sur la photo…", async () => {
       try {
-        const saved = await autoCalibrateCamera();
+        const saved = await autoCalibrateCamera(connected);
         setCfg(saved);
         setRaw(null);
         setInfo("4 croix trouvées : calibration enregistrée. La photo se calera toute seule sur la grille.");
@@ -160,6 +196,23 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
             "puis réessaie ou utilise « Cliquer les croix à la main ».",
         );
       }
+    });
+
+  const frameTest = () =>
+    run("Cadrage du rectangle test…", async () => {
+      await onFrameTest();
+      setInfo("Regarde où la trace commence (coin bas-gauche du rectangle) sur la règle du tapis, puis note-le ci-dessous.");
+    });
+
+  const applyOffset = () =>
+    run("Correction…", async () => {
+      const x = Number.parseFloat(traceX.replace(",", "."));
+      const y = Number.parseFloat(traceY.replace(",", "."));
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Valeurs de règle invalides");
+      // La machine a tracé X=20 Y=20 ; la règle lit x/y : machine = tapis + (20 - lu).
+      const saved = await setCameraOffset(Math.round((20 - x) * 10) / 10, Math.round((20 - y) * 10) / 10);
+      setCfg(saved);
+      setInfo(`Décalage corrigé : X ${saved.offset_mm?.[0] ?? 0} mm, Y ${saved.offset_mm?.[1] ?? 0} mm.`);
     });
 
   const btn =
@@ -240,7 +293,71 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
         <summary className="cursor-pointer text-slate-300">
           Calibration {calibrated ? "✓" : "(à faire une fois)"}
         </summary>
-        <ol className="mt-2 flex list-decimal flex-col gap-2 pl-4">
+        <p className="mt-2 text-slate-400">
+          {connected && homed
+            ? "La tête se gare en haut au centre avant chaque photo de calibration."
+            : "Connecte la graveuse et fais le Home : la tête se garera seule hors du champ."}
+        </p>
+
+        <p className="mt-2 font-semibold text-slate-200">Méthode 1 : la grille du fond (sans gravure)</p>
+        <ol className="mt-1 flex list-decimal flex-col gap-2 pl-4">
+          <li>
+            Plateau vide. Prends la photo puis clique 3 croisements de la grille, en lisant les règles
+            du tapis : <b>0/0</b>, puis <b>X=50</b> (sur la ligne Y=0), puis <b>Y=50</b> (sur la ligne X=0).
+            <button
+              type="button"
+              onClick={() => takeRaw("grid")}
+              disabled={!!busy || !cfg.url}
+              className={`${btn} mt-1 border-emerald-600 text-emerald-200 hover:bg-emerald-900/30`}
+            >
+              📏 Photo pour calibrer sur la grille
+            </button>
+          </li>
+          {cfg.grid_h && (
+            <li>
+              Vérification (conseillée) : le laser trace à faible puissance un rectangle qui commence à
+              X=20 Y=20. Lis sur la règle du tapis où commence la trace.
+              <button
+                type="button"
+                onClick={frameTest}
+                disabled={!!busy || !connected || !homed || running}
+                className={`${btn} mt-1 border-amber-600 text-amber-200 hover:bg-amber-900/30`}
+                title={connected && homed ? "Cadrage à faible puissance" : "Connecte et fais le Home d'abord"}
+              >
+                ▭ Cadrage test
+              </button>
+              <div className="mt-1 flex items-center gap-1">
+                <span>Trace lue à X</span>
+                <input
+                  value={traceX}
+                  onChange={(e) => setTraceX(e.target.value)}
+                  className="w-12 rounded border border-slate-600 bg-slate-900 px-1 py-0.5 text-slate-100"
+                />
+                <span>Y</span>
+                <input
+                  value={traceY}
+                  onChange={(e) => setTraceY(e.target.value)}
+                  className="w-12 rounded border border-slate-600 bg-slate-900 px-1 py-0.5 text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={applyOffset}
+                  disabled={!!busy}
+                  className="rounded border border-sky-600 px-2 py-0.5 text-sky-200 hover:bg-sky-900/30 disabled:opacity-40"
+                >
+                  Corriger
+                </button>
+              </div>
+              <p className="mt-1 text-slate-500">
+                Décalage actuel : X {cfg.offset_mm?.[0] ?? 0} mm, Y {cfg.offset_mm?.[1] ?? 0} mm. Si la trace
+                tombe pile sur 20/20, rien à faire.
+              </p>
+            </li>
+          )}
+        </ol>
+
+        <p className="mt-3 font-semibold text-slate-200">Méthode 2 : 4 croix gravées (si la grille est cachée)</p>
+        <ol className="mt-1 flex list-decimal flex-col gap-2 pl-4">
           <li>
             Pose un carton ou un papier clair sur tout le plateau, puis grave 4 croix de tailles
             différentes (20 %).
@@ -255,7 +372,8 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
             </button>
           </li>
           <li>
-            Sans bouger le carton ni le téléphone, laisse le logiciel trouver les croix.
+            Sans bouger le carton ni le téléphone, laisse le logiciel trouver les croix (3 visibles
+            suffisent).
             <button
               type="button"
               onClick={autoCalib}
@@ -266,7 +384,7 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
             </button>
             <button
               type="button"
-              onClick={takeRaw}
+              onClick={() => takeRaw("crosses")}
               disabled={!!busy || !cfg.url}
               className={`${btn} mt-1 border-slate-600 text-slate-300 hover:bg-slate-700`}
             >
@@ -275,19 +393,23 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
           </li>
         </ol>
         {raw && (
-          <div className="mt-2">
-            <p className="mb-1 font-semibold text-amber-200">
-              {clicks.length < 4
+          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-black/85 p-4">
+            <p className="text-base font-semibold text-amber-200">
+              {raw.mode === "grid"
+                ? clicks.length < 3
+                  ? `Clique le croisement ${clicks.length + 1}/3 : ${GRID_PROMPTS[clicks.length]}`
+                  : "Recherche de la grille…"
+                : clicks.length < 4
                 ? `Clique la croix ${clicks.length + 1}/4 (la ${SIZE_NAMES[clicks.length]}) : X=${crosses[clicks.length]?.[0] ?? "?"} Y=${crosses[clicks.length]?.[1] ?? "?"} mm, coin ${CORNER_NAMES[clicks.length]} de la machine`
                 : "Calibration terminée"}
             </p>
-            <div className="relative">
+            <div className="relative inline-block">
               <img
                 ref={imgRef}
                 src={raw.url}
                 alt="Photo brute de la caméra"
                 onClick={onRawClick}
-                className="w-full cursor-crosshair rounded border border-slate-600"
+                className="block max-h-[80vh] max-w-[95vw] cursor-crosshair rounded border border-slate-600"
               />
               {clicks.map(([x, y], i) => (
                 <span
@@ -299,7 +421,7 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
                 </span>
               ))}
             </div>
-            <div className="mt-1 flex gap-1">
+            <div className="flex w-80 gap-2">
               <button type="button" onClick={() => setClicks((c) => c.slice(0, -1))} disabled={clicks.length === 0} className={`${btn} border-slate-600`}>
                 Annuler le dernier clic
               </button>

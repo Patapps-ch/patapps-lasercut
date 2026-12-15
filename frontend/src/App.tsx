@@ -53,6 +53,7 @@ import { ElementsPanel } from "./components/ElementsPanel";
 import { EasyModes } from "./components/EasyModes";
 import { RefImageControl } from "./components/RefImageControl";
 import { CameraPanel } from "./components/CameraPanel";
+import { prepareCameraFrameTest } from "./api/client";
 import { RefShapesControl } from "./components/RefShapesControl";
 import { MaterialPresets } from "./components/MaterialPresets";
 import { DepthControl } from "./components/DepthControl";
@@ -1675,6 +1676,11 @@ export default function App(): JSX.Element {
                   setRefImage({ dataUrl, x_mm: 0, y_mm: 0, width_mm: BED_SIZE_MM, height_mm: BED_SIZE_MM, opacity: 0.8 });
                 }}
                 hasPhoto={!!camPhotoUrl && refImage?.dataUrl === camPhotoUrl}
+                homed={machine.status.homed}
+                onFrameTest={async () => {
+                  const r = await prepareCameraFrameTest();
+                  machine.frame(r.gcode_id, framePower);
+                }}
                 onClearPhoto={() => {
                   setRefImage(null);
                   setCamPhotoUrl(null);

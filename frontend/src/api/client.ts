@@ -369,6 +369,8 @@ export interface CameraConfig {
   torch_delay_s: number;
   image_points: [number, number][] | null;
   image_size: [number, number] | null;
+  grid_h?: number[][] | null;
+  offset_mm?: [number, number];
 }
 
 export function getCameraConfig(): Promise<CameraConfig> {
@@ -422,6 +424,23 @@ export async function fetchCameraPhotoEx(
 }
 
 /** POST /api/camera/autocalib → photo + détection automatique des 4 croix. */
-export function autoCalibrateCamera(): Promise<CameraConfig> {
-  return request<CameraConfig>("/camera/autocalib", { method: "POST" });
+export function autoCalibrateCamera(park = false): Promise<CameraConfig> {
+  return request<CameraConfig>(`/camera/autocalib?park=${park}`, { method: "POST" });
+}
+
+/** Calibration par la grille du tapis : 3 clics (0/0, X=50, Y=50) sur la dernière photo brute. */
+export function gridCalibrateCamera(
+  clicks: [number, number][],
+): Promise<{ config: CameraConfig; intersections: number; error_px: number }> {
+  return request("/camera/gridcalib", { method: "POST", body: { clicks } });
+}
+
+/** Décalage machine = tapis + (dx, dy) mm (après le test de cadrage). */
+export function setCameraOffset(dx: number, dy: number): Promise<CameraConfig> {
+  return request<CameraConfig>("/camera/offset", { method: "PUT", body: { dx, dy } });
+}
+
+/** G-code de référence du test de cadrage (rectangle X 20->80, Y 20->40). */
+export function prepareCameraFrameTest(): Promise<{ gcode_id: string }> {
+  return request("/job/camframe", { method: "POST" });
 }

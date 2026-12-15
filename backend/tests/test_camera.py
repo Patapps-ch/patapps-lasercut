@@ -298,3 +298,74 @@ async def test_park_requires_homing_then_moves(grbl_sim):
         assert ctrl.status.wpos[1] == pytest.approx(100, abs=0.5)
     finally:
         await asyncio.wait_for(ctrl.disconnect(), 10)
+
+
+# --------------------------------------------------------------------------- #
+# Calibration par la grille imprimée du plateau                                #
+# --------------------------------------------------------------------------- #
+def _grid_photo():
+    """Tapis à grille claire (10 mm) sur fond sombre, vu en perspective ; renvoie (jpeg, H mm->px vraie)."""
+    ppm = 5.0
+    u0, u1, v0, v1 = -10.0, 150.0, -30.0, 110.0
+    w, h = int((u1 - u0) * ppm), int((v1 - v0) * ppm)
+    mat = Image.new("L", (w, h), 35)
+    d = ImageDraw.Draw(mat)
+    for u in range(-10, 151, 10):
+        x = (u - u0) * ppm
+        d.line([(x, 0), (x, h)], fill=190, width=2)
+    for v in range(-30, 111, 10):
+        y = (v - v0) * ppm
+        d.line([(0, y), (w, y)], fill=190, width=2)
+    W, H = 1280, 720
+    corners_mat = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+    corners_img = [(300.0, 60.0), (1150.0, 90.0), (1110.0, 690.0), (330.0, 650.0)]
+    h_true = camera.homography(corners_mat, corners_img)  # mm -> px photo
+    mat_px = [((u - u0) * ppm, (v - v0) * ppm) for u, v in corners_mat]
+    h_inv = camera.homography(corners_img, mat_px)  # px photo -> px tapis (pour PIL)
+    photo = mat.transform((W, H), Image.Transform.PERSPECTIVE, (h_inv / h_inv[2, 2]).flatten()[:8].tolist(), Image.Resampling.BILINEAR, fillcolor=20)
+    arr = np.asarray(photo, dtype=np.float32) + np.random.default_rng(1).normal(0, 6, (H, W))
+    buf = io.BytesIO()
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).convert("RGB").save(buf, "JPEG", quality=90)
+    return buf.getvalue(), h_true
+
+
+def _proj(h, u, v):
+    p = h @ np.array([u, v, 1.0])
+    return p[0] / p[2], p[1] / p[2]
+
+
+def test_grid_calibrate_recovers_perspective_from_three_rough_clicks():
+    data, h_true = _grid_photo()
+    clicks = [_proj(h_true, 0, 0), _proj(h_true, 50, 0), _proj(h_true, 0, 50)]
+    clicks = [(x + dx, y + dy) for (x, y), (dx, dy) in zip(clicks, [(4, -3), (-3, 4), (3, 3)], strict=True)]
+    h, count, err, size = camera.grid_calibrate(data, clicks)
+    assert size == (1280, 720)
+    assert count >= 60 and err < 1.5
+    for u, v in [(100, 80), (10, 90), (90, 10), (130, -20)]:
+        ex, ey = _proj(h_true, u, v)
+        gx, gy = _proj(h, u, v)
+        assert abs(gx - ex) < 1.5 and abs(gy - ey) < 1.5
+
+
+def test_grid_calibrate_rejects_clicks_off_the_grid():
+    data, _ = _grid_photo()
+    with pytest.raises(ValueError):
+        camera.grid_calibrate(data, [(10, 10), (40, 10), (10, 40)])
+
+
+def test_points_from_grid_follow_offset():
+    data, h_true = _grid_photo()
+    cfg = camera.CameraConfig(url="http://x/shot.jpg", grid_h=h_true.tolist())
+    base = camera.points_from_grid(cfg, BED)
+    assert base[0] == pytest.approx(_proj(h_true, 10, 10))
+    shifted = camera.points_from_grid(cfg.model_copy(update={"offset_mm": (2.0, -3.0)}), BED)
+    # machine = tapis + offset : la croix machine (10,10) est sur le tapis en (8, 13).
+    assert shifted[0] == pytest.approx(_proj(h_true, 8, 13))
+
+
+def test_fit_homography_least_squares_matches_exact():
+    src = [(0, 0), (10, 0), (10, 10), (0, 10), (5, 5), (2, 8)]
+    h_true = camera.homography([(0, 0), (10, 0), (10, 10), (0, 10)], [(3, 4), (40, 6), (38, 45), (2, 40)])
+    dst = [_proj(h_true, x, y) for x, y in src]
+    h = camera.fit_homography(src, dst)
+    assert np.allclose(h, h_true, atol=1e-6)

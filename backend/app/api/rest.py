@@ -288,6 +288,19 @@ class CalibCrossSpec(BaseModel):
     s_max: int = Field(default=1000, ge=1, le=100000)
 
 
+class GridCalibSpec(BaseModel):
+    """3 clics (px de la photo brute) : croisements 0/0, X=50 et Y=50 de la grille du tapis."""
+
+    clicks: list[tuple[float, float]] = Field(min_length=3, max_length=3)
+
+
+class OffsetSpec(BaseModel):
+    """Décalage machine = tapis + (dx, dy), en mm."""
+
+    dx: float = Field(default=0.0, ge=-30.0, le=30.0)
+    dy: float = Field(default=0.0, ge=-30.0, le=30.0)
+
+
 def create_router() -> APIRouter:
     """Crée le routeur REST préfixé ``/api``.
 
@@ -874,14 +887,60 @@ def create_router() -> APIRouter:
             "bed_mm": BED_SIZE_MM,
         }
 
+    async def _park_for_calibration(request: Request) -> str:
+        """Gare la tête en haut au centre : elle ne cache aucune des 4 croix ni le coin 0/0."""
+        ok = await request.app.state.controller.park(BED_SIZE_MM / 2, BED_SIZE_MM)
+        return "done" if ok else "skipped"
+
     @router.get("/camera/raw")
-    async def camera_raw(request: Request) -> Response:
-        """Photo brute (pour la calibration)."""
+    async def camera_raw(request: Request, park: bool = False) -> Response:
+        """Photo brute (pour la calibration) ; ``park=true`` gare d'abord la tête."""
+        if park:
+            await _park_for_calibration(request)
         try:
             data = await camera.capture(_cam_cfg(request))
         except ValueError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+        request.app.state.camera_last_raw = data  # pour la calibration par la grille (clics)
         return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @router.post("/camera/gridcalib")
+    async def camera_gridcalib(spec: GridCalibSpec, request: Request) -> dict:
+        """Calibration par la grille imprimée : 3 clics (0/0, X=50, Y=50) sur la dernière photo brute."""
+        data = getattr(request.app.state, "camera_last_raw", None)
+        if data is None:
+            raise HTTPException(status_code=409, detail="Prends d'abord la photo brute")
+        try:
+            h, count, err, size = camera.grid_calibrate(data, [tuple(c) for c in spec.clicks])
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        cfg = _cam_cfg(request).model_copy(
+            update={"grid_h": h.tolist(), "offset_mm": (0.0, 0.0), "image_size": size}
+        )
+        cfg = cfg.model_copy(update={"image_points": camera.points_from_grid(cfg, BED_SIZE_MM)})
+        request.app.state.camera_config = cfg
+        camera.save_camera(getattr(request.app.state, "data_dir", None), cfg)
+        return {"config": cfg.model_dump(), "intersections": count, "error_px": round(err, 2)}
+
+    @router.put("/camera/offset", response_model=camera.CameraConfig)
+    async def camera_offset(spec: OffsetSpec, request: Request) -> camera.CameraConfig:
+        """Corrige le décalage machine/tapis (calibration par la grille uniquement)."""
+        cfg = _cam_cfg(request)
+        if cfg.grid_h is None:
+            raise HTTPException(status_code=409, detail="Calibre d'abord par la grille")
+        cfg = cfg.model_copy(update={"offset_mm": (spec.dx, spec.dy)})
+        cfg = cfg.model_copy(update={"image_points": camera.points_from_grid(cfg, BED_SIZE_MM)})
+        request.app.state.camera_config = cfg
+        camera.save_camera(getattr(request.app.state, "data_dir", None), cfg)
+        return cfg
+
+    @router.post("/job/camframe")
+    async def job_camframe(request: Request) -> dict:
+        """G-code de référence pour le test de cadrage : rectangle X 20->80, Y 20->40 mm."""
+        lines = ["G90", "G0 X20 Y20", "G0 X80 Y20", "G0 X80 Y40", "G0 X20 Y40", "G0 X20 Y20"]
+        gcode_id = uuid4().hex
+        request.app.state.gcode_store[gcode_id] = lines
+        return {"gcode_id": gcode_id, "bbox_mm": [20, 20, 80, 40]}
 
     @router.get("/camera/bed")
     async def camera_bed(request: Request, park: bool = False) -> Response:
@@ -910,15 +969,19 @@ def create_router() -> APIRouter:
         )
 
     @router.post("/camera/autocalib", response_model=camera.CameraConfig)
-    async def camera_autocalib(request: Request) -> camera.CameraConfig:
+    async def camera_autocalib(request: Request, park: bool = False) -> camera.CameraConfig:
         """Prend la photo brute, trouve les 4 croix gravées et enregistre la calibration."""
+        if park:
+            await _park_for_calibration(request)
         cfg = _cam_cfg(request)
         try:
             data = await camera.capture(cfg)
             pts, size = camera.detect_crosses(data)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        new = cfg.model_copy(update={"image_points": pts, "image_size": size})
+        new = cfg.model_copy(
+            update={"image_points": pts, "image_size": size, "grid_h": None, "offset_mm": (0.0, 0.0)}
+        )
         request.app.state.camera_config = new
         camera.save_camera(getattr(request.app.state, "data_dir", None), new)
         return new
