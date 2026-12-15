@@ -1,7 +1,7 @@
 # Construit Patapps LaserCut pour Windows : interface + paquet autonome + installateur.
 # Usage (depuis la racine du dépôt) :  powershell -ExecutionPolicy Bypass -File desktop\build.ps1 [-Version 1.0.0]
 # Prérequis : Python 3.12, Node 20, et Inno Setup 6 pour l'installateur (sinon seul le paquet est construit).
-param([string]$Version = "1.2.1")
+param([string]$Version = "1.3.0")
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
