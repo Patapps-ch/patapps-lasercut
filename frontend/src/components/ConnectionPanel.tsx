@@ -7,6 +7,7 @@
 // modification (composant alors contrôlé).
 
 import { useEffect, useState } from "react";
+import { discoverDevices, type DiscoveredLaser } from "../api/client";
 import type { ConnectionConfig, TransportType } from "../types";
 
 export interface ConnectionPanelProps {
@@ -47,6 +48,27 @@ export function ConnectionPanel({
 
   const isTcp = draft.transport === "tcp";
 
+  // Détection automatique de la graveuse sur le réseau local.
+  const [searching, setSearching] = useState(false);
+  const [found, setFound] = useState<DiscoveredLaser[] | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const search = async () => {
+    setSearching(true);
+    setSearchError(null);
+    setFound(null);
+    try {
+      const res = await discoverDevices("laser");
+      setFound(res.lasers);
+      if (res.lasers.length === 1 && !connected) {
+        patch({ transport: "tcp", host: res.lasers[0].host, port: res.lasers[0].port });
+      }
+    } catch (e) {
+      setSearchError(e instanceof Error ? e.message : "Recherche impossible");
+    } finally {
+      setSearching(false);
+    }
+  };
+
   return (
     <section className="rounded-lg border border-slate-700 bg-slate-800/60 p-3">
       <header className="mb-3 flex items-center justify-between">
@@ -85,6 +107,42 @@ export function ConnectionPanel({
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Détection automatique. */}
+      <div className="mb-3">
+        <button
+          type="button"
+          onClick={search}
+          disabled={searching || connected}
+          className="w-full rounded-md border border-sky-600 px-3 py-1.5 text-sm text-sky-300 hover:bg-sky-900/40 disabled:opacity-50"
+        >
+          {searching ? "Recherche sur le réseau…" : "🔍 Chercher la graveuse"}
+        </button>
+        {searchError && <p className="mt-1 text-xs text-red-400">{searchError}</p>}
+        {found && found.length === 0 && (
+          <p className="mt-1 text-xs text-amber-300">
+            Aucune graveuse trouvée. Vérifie qu'elle est allumée et sur le même Wi-Fi que le PC.
+          </p>
+        )}
+        {found && found.length > 0 && (
+          <ul className="mt-1 flex flex-col gap-1">
+            {found.map((l) => (
+              <li key={`${l.host}:${l.port}`}>
+                <button
+                  type="button"
+                  onClick={() => patch({ transport: "tcp", host: l.host, port: l.port })}
+                  disabled={connected}
+                  className={`w-full rounded px-2 py-1 text-left text-xs ${
+                    draft.host === l.host ? "bg-green-900/40 text-green-300" : "bg-slate-900 text-slate-300 hover:bg-slate-700"
+                  }`}
+                >
+                  Graveuse trouvée : {l.host}:{l.port} {draft.host === l.host ? "✓ sélectionnée" : "(choisir)"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Champs selon le transport. */}

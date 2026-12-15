@@ -32,7 +32,8 @@ from ..config import get_settings
 from ..connection_store import save_connection
 from ..engine import image_pipeline, relief, sources
 from ..engine.contour import image_to_contours
-from ..engine.job import build_job
+from .. import camera, discovery
+from ..engine.job import BED_SIZE_MM, build_job, estimate_time
 from ..engine.testgrid import (
     build_bidir_test,
     build_focus_ramp,
@@ -41,6 +42,7 @@ from ..engine.testgrid import (
 )
 from ..models import (
     ConnectionConfig,
+    MachineState,
     ImageAdjust,
     JobSpec,
     LayerCutShape,
@@ -278,6 +280,14 @@ def _checked_raster_size(
 # --------------------------------------------------------------------------- #
 # Construction du routeur                                                       #
 # --------------------------------------------------------------------------- #
+class CalibCrossSpec(BaseModel):
+    """Réglages de gravure des croix de calibration caméra."""
+
+    power: int = Field(default=20, ge=1, le=100)
+    speed: int = Field(default=1200, ge=1, le=30000)
+    s_max: int = Field(default=1000, ge=1, le=100000)
+
+
 def create_router() -> APIRouter:
     """Crée le routeur REST préfixé ``/api``.
 
@@ -803,6 +813,99 @@ def create_router() -> APIRouter:
         request.app.state.connection_config = config
         save_connection(getattr(request.app.state, "data_dir", None), config)
         return config
+
+    # ----------------------------------------------------------------------- #
+    # Détection réseau (graveuse + caméra)                                     #
+    # ----------------------------------------------------------------------- #
+    @router.get("/discover")
+    async def discover_devices(request: Request, kind: str = "all") -> dict:
+        """Balaye le réseau local : graveuses grbl (port 23) et caméras IP Webcam (8080).
+
+        Si une machine est déjà connectée, on ne la sonde pas (une seule liaison
+        telnet à la fois sur grblHAL) : on la renvoie directement.
+        """
+        controller = request.app.state.controller
+        cfg: ConnectionConfig = request.app.state.connection_config
+        skip: set[str] = set()
+        if controller.status.state != MachineState.disconnected:
+            skip.add(cfg.host)
+        if kind not in ("all", "laser", "camera"):
+            raise HTTPException(status_code=400, detail="kind = all, laser ou camera")
+        found = await discovery.discover(
+            skip_laser_hosts=skip, lasers_wanted=kind != "camera", cameras_wanted=kind != "laser"
+        )
+        if kind != "camera" and controller.status.state != MachineState.disconnected:
+            found["lasers"].insert(0, {"host": cfg.host, "port": cfg.port, "connected": True})
+        return found
+
+    # ----------------------------------------------------------------------- #
+    # Caméra de placement                                                      #
+    # ----------------------------------------------------------------------- #
+    def _cam_cfg(request: Request) -> camera.CameraConfig:
+        cfg = getattr(request.app.state, "camera_config", None)
+        if cfg is None:
+            cfg = camera.load_camera(getattr(request.app.state, "data_dir", None))
+            request.app.state.camera_config = cfg
+        return cfg
+
+    @router.get("/camera/config", response_model=camera.CameraConfig)
+    async def get_camera(request: Request) -> camera.CameraConfig:
+        return _cam_cfg(request)
+
+    @router.put("/camera/config", response_model=camera.CameraConfig)
+    async def put_camera(cfg: camera.CameraConfig, request: Request) -> camera.CameraConfig:
+        if cfg.url:
+            try:
+                camera.check_url(cfg.url)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if cfg.image_points is not None and len(cfg.image_points) != 4:
+            raise HTTPException(status_code=400, detail="Il faut exactement 4 points de calibration")
+        request.app.state.camera_config = cfg
+        camera.save_camera(getattr(request.app.state, "data_dir", None), cfg)
+        return cfg
+
+    @router.get("/camera/crosses")
+    async def camera_crosses() -> dict:
+        """Positions (mm) des 4 croix de calibration, dans l'ordre des clics."""
+        return {"points": camera.cross_positions(BED_SIZE_MM), "bed_mm": BED_SIZE_MM}
+
+    @router.get("/camera/raw")
+    async def camera_raw(request: Request) -> Response:
+        """Photo brute (pour la calibration)."""
+        try:
+            data = await camera.capture(_cam_cfg(request))
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @router.get("/camera/bed")
+    async def camera_bed(request: Request) -> Response:
+        """Photo redressée : vue de dessus du plateau, BED_SIZE_MM x BED_SIZE_MM."""
+        cfg = _cam_cfg(request)
+        if not cfg.image_points:
+            raise HTTPException(status_code=409, detail="Caméra non calibrée")
+        try:
+            data = await camera.capture(cfg)
+            out = camera.rectify(data, cfg, BED_SIZE_MM)
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return Response(content=out, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @router.post("/job/camcross", response_model=TestFocusPrepared)
+    async def job_camcross(spec: CalibCrossSpec, request: Request) -> TestFocusPrepared:
+        """Prépare les 4 croix de calibration caméra (à graver sur un carton)."""
+        lines = camera.build_calib_crosses(BED_SIZE_MM, power=spec.power, speed=spec.speed, s_max=spec.s_max)
+        gcode_id = uuid4().hex
+        request.app.state.gcode_store[gcode_id] = lines
+        lo, hi = BED_SIZE_MM * 0.1 - 4, BED_SIZE_MM * 0.9 + 4
+        return TestFocusPrepared(
+            gcode_id=gcode_id,
+            line_count=len(lines),
+            est_time_s=estimate_time(lines),
+            bbox_mm=(lo, lo, hi, hi),
+            warnings=[],
+        )
 
     return router
 

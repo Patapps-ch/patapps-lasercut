@@ -341,3 +341,72 @@ export function setConnection(config: ConnectionConfig): Promise<ConnectionConfi
 export function getHistory(limit = 50): Promise<JobHistoryEntry[]> {
   return request<JobHistoryEntry[]>(`/history?limit=${encodeURIComponent(String(limit))}`);
 }
+
+// --- Détection réseau + caméra de placement --------------------------------
+
+export interface DiscoveredLaser {
+  host: string;
+  port: number;
+  connected?: boolean;
+}
+export interface DiscoveredCamera {
+  host: string;
+  url: string;
+}
+export interface DiscoverResult {
+  lasers: DiscoveredLaser[];
+  cameras: DiscoveredCamera[];
+}
+
+/** GET /api/discover → graveuses grbl et caméras IP Webcam du réseau local. */
+export function discoverDevices(kind: "all" | "laser" | "camera" = "all"): Promise<DiscoverResult> {
+  return request<DiscoverResult>(`/discover?kind=${kind}`);
+}
+
+export interface CameraConfig {
+  url: string;
+  torch: boolean;
+  torch_delay_s: number;
+  image_points: [number, number][] | null;
+  image_size: [number, number] | null;
+}
+
+export function getCameraConfig(): Promise<CameraConfig> {
+  return request<CameraConfig>("/camera/config");
+}
+
+export function saveCameraConfig(cfg: CameraConfig): Promise<CameraConfig> {
+  return request<CameraConfig>("/camera/config", { method: "PUT", body: cfg });
+}
+
+/** Positions (mm) des 4 croix de calibration, dans l'ordre des clics. */
+export function getCameraCrosses(): Promise<{ points: [number, number][]; bed_mm: number }> {
+  return request("/camera/crosses");
+}
+
+/** Prépare le gcode des 4 croix de calibration (à exécuter comme une grille de test). */
+export function prepareCameraCrosses(power: number, speed: number): Promise<TestFocusPrepared> {
+  return request<TestFocusPrepared>("/job/camcross", { method: "POST", body: { power, speed } });
+}
+
+/** Récupère une photo (brute ou redressée) en data URL. Lève une Error FR si la caméra ne répond pas. */
+export async function fetchCameraPhoto(kind: "raw" | "bed"): Promise<string> {
+  const res = await fetch(`${API_BASE}/camera/${kind}?t=${Date.now()}`);
+  if (!res.ok) {
+    let msg = `Caméra : erreur ${res.status}`;
+    try {
+      const j = (await res.json()) as { detail?: string };
+      if (j.detail) msg = j.detail;
+    } catch {
+      /* corps non JSON */
+    }
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  return await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error("Photo illisible"));
+    r.readAsDataURL(blob);
+  });
+}

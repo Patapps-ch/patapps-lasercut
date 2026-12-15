@@ -20,6 +20,7 @@ import { useMachine } from "./hooks/useMachine";
 import { clearDraft, loadDraft, saveDraft } from "./lib/autosave";
 import type { Draft } from "./lib/autosave";
 import { depthToParams } from "./lib/depth";
+import { BED_SIZE_MM } from "./lib/units";
 import { EASY_MODES, applyEasyModeToLayer } from "./lib/easyModes";
 import type { EasyModeId } from "./lib/easyModes";
 import { gridPositions } from "./lib/grid";
@@ -51,6 +52,7 @@ import type {
 import { ElementsPanel } from "./components/ElementsPanel";
 import { EasyModes } from "./components/EasyModes";
 import { RefImageControl } from "./components/RefImageControl";
+import { CameraPanel } from "./components/CameraPanel";
 import { RefShapesControl } from "./components/RefShapesControl";
 import { MaterialPresets } from "./components/MaterialPresets";
 import { DepthControl } from "./components/DepthControl";
@@ -333,6 +335,8 @@ export default function App(): JSX.Element {
 
   // Image de référence (calque d'alignement) : purement visuelle, JAMAIS dans le job.
   const [refImage, setRefImage] = useState<RefImage | null>(null);
+  // Dernière photo caméra posée en fond d'aperçu (pour savoir si le calque vient de la caméra).
+  const [camPhotoUrl, setCamPhotoUrl] = useState<string | null>(null);
 
   // Formes de référence (rectangle / rond) : repères géométriques, JAMAIS gravés.
   const [refShapes, setRefShapes] = useState<RefShape[]>([]);
@@ -1645,6 +1649,37 @@ export default function App(): JSX.Element {
             </summary>
             <div className="p-2 pt-0">
               <TextControl text={text} onTextChange={setText} placement={ZONE_PLACEMENT} />
+            </div>
+          </details>
+
+          <details className="rounded-lg border border-slate-700 bg-slate-800/30">
+            <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-300 hover:text-slate-100">
+              📷 Caméra de placement {camPhotoUrl && refImage?.dataUrl === camPhotoUrl && <span className="text-cyan-400">·</span>}
+            </summary>
+            <div className="p-2 pt-0">
+              <CameraPanel
+                connected={machine.connected}
+                running={machine.progress.running}
+                onRun={(gcodeId) =>
+                  setPendingRun({
+                    title: "Croix de calibration caméra",
+                    gcodeId,
+                    prepared: null,
+                    homeBefore: true,
+                    frameBefore: false,
+                    framePower: 5,
+                  })
+                }
+                onPhoto={(dataUrl) => {
+                  setCamPhotoUrl(dataUrl);
+                  setRefImage({ dataUrl, x_mm: 0, y_mm: 0, width_mm: BED_SIZE_MM, height_mm: BED_SIZE_MM, opacity: 0.8 });
+                }}
+                hasPhoto={!!camPhotoUrl && refImage?.dataUrl === camPhotoUrl}
+                onClearPhoto={() => {
+                  setRefImage(null);
+                  setCamPhotoUrl(null);
+                }}
+              />
             </div>
           </details>
 
