@@ -128,14 +128,23 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
     }
   };
 
-  const takeBed = () =>
-    run(park && connected ? "Tête garée en haut à droite, photo…" : "Photo du plateau…", async () => {
+  const takeBed = () => {
+    if (!calibrated) {
+      setInfo(null);
+      setError(
+        "Caméra pas encore calibrée : connecte la graveuse, fais le Home, pose un carton clair, " +
+          "clique « Graver les 4 croix » puis « Trouver les croix automatiquement » (étapes ci-dessous).",
+      );
+      return;
+    }
+    return run(park && connected ? "Tête garée en haut à droite, photo…" : "Photo du plateau…", async () => {
       const res = await fetchCameraPhotoEx("bed", park && connected);
       onPhoto(res.dataUrl);
       if (res.park === "skipped") {
         setInfo("Tête non déplacée : fais le référencement (Home) d'abord. Photo prise quand même.");
       }
     });
+  };
 
   const autoCalib = () =>
     run("Recherche des croix sur la photo…", async () => {
@@ -202,9 +211,9 @@ export function CameraPanel({ connected, running, onRun, onPhoto, hasPhoto, onCl
       <button
         type="button"
         onClick={takeBed}
-        disabled={!!busy || !cfg.url || !calibrated}
+        disabled={!!busy || !cfg.url}
         className={`${btn} border-emerald-600 bg-emerald-700/30 text-emerald-200 hover:bg-emerald-700/50`}
-        title={calibrated ? "Photo redressée en fond d'aperçu" : "Calibre la caméra d'abord"}
+        title={calibrated ? "Photo redressée en fond d'aperçu" : "Calibre la caméra d'abord (voir Calibration)"}
       >
         📷 Photo du plateau
       </button>

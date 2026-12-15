@@ -4,7 +4,7 @@
 ; Résultat : out\installer\PatappsLaserCut-Setup-<version>.exe (100 % hors ligne).
 
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.2.1"
 #endif
 #define AppName "Patapps LaserCut"
 #define AppExe "PatappsLaserCut.exe"
